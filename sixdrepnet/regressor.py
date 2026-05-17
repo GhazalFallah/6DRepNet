@@ -78,6 +78,64 @@ class SixDRepNet_Detector():
         r = euler[:, 2].cpu().detach().numpy()
 
         return p,y,r
+    
+
+    @torch.no_grad()
+    def predict_batch(self, images):
+        """
+        Predicts head pose for a batch of face images and returns Euler angles.
+
+        Parameters
+        ----------
+        imgs : list of numpy.ndarray
+            List of face crops (BGR images) to be predicted. Each element should be a face image.
+
+        Returns
+        -------
+        pitchs : numpy.ndarray
+            Predicted pitch angles for each image in the batch.
+
+        yaws : numpy.ndarray
+            Predicted yaw angles for each image in the batch.
+
+        rolls : numpy.ndarray
+            Predicted roll angles for each image in the batch.
+        """
+        batch = []
+
+        for img in images:
+
+            img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+
+            img = Image.fromarray(img)
+
+            img = self.transformations(img)
+
+            batch.append(img)
+
+        # Shape => [B, C, H, W]
+        batch_tensor = torch.stack(batch)
+
+        if self.gpu != -1:
+            batch_tensor = batch_tensor.cuda(
+                self.gpu,
+                non_blocking=True
+            )
+
+        pred = self.model(batch_tensor)
+
+        euler = (
+            utils.compute_euler_angles_from_rotation_matrices(pred)
+            * 180 / np.pi
+        )
+
+        euler = euler.cpu().numpy()
+
+        pitch = euler[:, 0].astype(np.float32)
+        yaw = euler[:, 1].astype(np.float32)
+        roll = euler[:, 2].astype(np.float32)
+
+        return pitch, yaw, roll
 
 
     def draw_axis(self, img, yaw, pitch, roll, tdx=None, tdy=None, size = 100):
